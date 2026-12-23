@@ -86,6 +86,7 @@
 
 	const selected = $derived(actions.find((a) => a.id === app.ed.sel) ?? actions[0]);
 	const pend = $derived(app.ed.pend);
+	const noSwap = $derived(pend ? app.swapRefusal(pend.target, pend.cand) : null);
 	const pendOther = $derived(pend ? app.actionById(pend.holder.actionId) : null);
 
 	function pick(action: Action, slot: 0 | 1) {
@@ -357,12 +358,14 @@
 									class="h-9 border-0 bg-trail px-3 text-[12px] font-bold text-void {btn}"
 									>Move it here</button
 								>
-								<button
-									type="button"
-									onclick={() => app.settlePending('swap')}
-									class="h-9 border border-trail bg-transparent px-3 text-[12px] font-bold text-trail {btn}"
-									>Swap them</button
-								>
+								{#if !noSwap}
+									<button
+										type="button"
+										onclick={() => app.settlePending('swap')}
+										class="h-9 border border-trail bg-transparent px-3 text-[12px] font-bold text-trail {btn}"
+										>Swap them</button
+									>
+								{/if}
 								<button
 									type="button"
 									onclick={() => app.settlePending('keep-both')}
@@ -376,6 +379,11 @@
 									>Cancel</button
 								>
 							</div>
+							{#if noSwap}
+								<span class="font-mono text-[11px] text-ink-500"
+									>{pendOther?.name} can't take this action's old bind, so there's no swap.</span
+								>
+							{/if}
 						</div>
 					{/if}
 

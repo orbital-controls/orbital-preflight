@@ -5,6 +5,7 @@ import {
 	axisValueKey,
 	findHolders,
 	inputKey,
+	isAxisInput,
 	sameInput,
 	wholeAxis,
 	type Resolution,
@@ -518,6 +519,10 @@ export class OrbitalPreflight {
 	/** Why a pressed input can't be bound, or null. */
 	#cannotBind(bind: Bind, target: SlotRef): string | null {
 		const sim = simById(this.sim);
+		const action = this.actionById(target.actionId);
+		if (action?.axis && !isAxisInput(bind.input)) {
+			return `${action.name} is an axis: move a stick, throttle or slider.`;
+		}
 		for (const input of [bind.input, ...(bind.modifiers ?? [])]) {
 			if ('deviceId' in input && input.deviceId.startsWith('browser-')) {
 				return "Your browser doesn't report this controller's USB id, so a bind on it couldn't be saved.";
@@ -526,7 +531,17 @@ export class OrbitalPreflight {
 			if (reason) return reason;
 		}
 		const other = this.store.bindings[target.actionId]?.[target.slot === 0 ? 1 : 0] ?? null;
-		return sim.refuse?.(bind, other) ?? null;
+		return sim.refuse?.(bind, other, Boolean(action?.axis)) ?? null;
+	}
+
+	/**
+	 * Why a swap can't happen, or null: the action holding `cand` would be handed a bind its
+	 * file can't hold (Star Citizen keeps one per device, so the export would drop one).
+	 */
+	swapRefusal(target: SlotRef, cand: Bind | null): string | null {
+		const holder = this.holderOf(target, cand);
+		const previous = this.store.bindings[target.actionId]?.[target.slot];
+		return holder && previous ? this.#cannotBind(previous, holder) : null;
 	}
 
 	/** The current game's word for `text`, where it has its own (Decoupled for FA off). */
@@ -560,15 +575,15 @@ export class OrbitalPreflight {
 	#onCandidate(bind: Bind) {
 		const cap = this.cap;
 		if (!cap) return;
-		const reason = this.#cannotBind(bind, cap.target);
+		const action = this.actionById(cap.target.actionId);
+		// An axis action takes the whole axis; a button action keeps the half it was pushed to.
+		const cand = action?.axis ? { input: wholeAxis(bind.input) } : bind;
+		const reason = this.#cannotBind(cand, cap.target);
 		if (reason) {
 			this.capNotice = `${reason} Try another.`;
 			return;
 		}
 		this.capNotice = null;
-		const action = this.actionById(cap.target.actionId);
-		// An axis action takes the whole axis; a button action keeps the half it was pushed to.
-		const cand = action?.axis ? { input: wholeAxis(bind.input) } : bind;
 		if (this.editor) {
 			const holder = this.holderOf(cap.target, cand);
 			this.cap = null;
@@ -605,6 +620,7 @@ export class OrbitalPreflight {
 	settle(kind: Resolution['kind']) {
 		const cap = this.cap;
 		if (!cap) return;
+		if (kind === 'swap' && this.swapRefusal(cap.target, cap.cand)) return;
 		this.store.settle(cap.target, { kind } as Resolution, cap.cand);
 		this.cancelCapture();
 		this.last = null;
@@ -615,6 +631,7 @@ export class OrbitalPreflight {
 	settlePending(kind: 'move' | 'swap' | 'keep-both') {
 		const pend = this.ed.pend;
 		if (!pend) return;
+		if (kind === 'swap' && this.swapRefusal(pend.target, pend.cand)) return;
 		this.store.settle(pend.target, { kind }, pend.cand);
 		this.ed = { ...this.ed, pend: null };
 	}

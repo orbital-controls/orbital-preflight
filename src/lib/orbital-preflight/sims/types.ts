@@ -57,11 +57,14 @@ export interface SimAdapter {
 	/**
 	 * Why the sim's files can't hold the whole of `bind` in a slot whose action holds
 	 * `other` in its other slot, or null when they can (modifiers it doesn't take, or one
-	 * bind per device).
+	 * bind per device). `axis` says the action takes a whole axis.
 	 */
-	refuse?(bind: Bind, other: Bind | null): string | null;
-	/** The device id the sim's files use for a controller they don't name, from its USB ids. */
-	newDeviceId?(vendor: string, product: string): string | null;
+	refuse?(bind: Bind, other: Bind | null, axis?: boolean): string | null;
+	/**
+	 * The device id the sim's files use for a controller they don't name, from its USB ids.
+	 * `gamepad` says the browser gives it the standard (Xbox-style) layout.
+	 */
+	newDeviceId?(vendor: string, product: string, gamepad?: boolean): string | null;
 	/** The download's file name for a preset name. */
 	fileName?(parsed: ParsedBinds, presetName: string): string;
 	words?: SimWords;

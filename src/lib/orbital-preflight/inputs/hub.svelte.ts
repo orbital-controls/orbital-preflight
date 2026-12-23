@@ -86,7 +86,7 @@ export class InputHub {
 	 * The sim's id for a controller the file doesn't name, from its USB ids (Elite writes
 	 * unknown devices as vendor + product, e.g. `231D0200`). Set from the sim adapter.
 	 */
-	newDeviceId: ((vendor: string, product: string) => string | null) | null = null;
+	newDeviceId: ((vendor: string, product: string, gamepad: boolean) => string | null) | null = null;
 
 	#heldInputs = new Map<string, InputId>();
 	#listeners = new Set<(event: InputEvent) => void>();
@@ -461,7 +461,8 @@ export class InputHub {
 
 	#unpaired(pad: BrowserPad): BrowserPad {
 		const { vendor, product } = parseGamepadId(pad.id);
-		const id = vendor && product ? (this.newDeviceId?.(vendor, product) ?? null) : null;
+		const id =
+			vendor && product ? (this.newDeviceId?.(vendor, product, pad.standard) ?? null) : null;
 		return { ...pad, deviceId: id, pairedBy: id ? 'new' : null };
 	}
 
@@ -499,7 +500,7 @@ export class InputHub {
 	 */
 	restore(
 		devices: FileDevice[],
-		newDeviceId: ((vendor: string, product: string) => string | null) | null,
+		newDeviceId: ((vendor: string, product: string, gamepad: boolean) => string | null) | null,
 		saved: readonly PadPairing[]
 	) {
 		this.releaseAll();

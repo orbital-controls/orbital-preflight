@@ -302,9 +302,12 @@ export function cannotBind(input: InputId): string | null {
 /**
  * Why a layout can't hold `bind` next to `other` (the action's other slot), or null.
  * Star Citizen keeps one bind per device per action, and only takes Shift, Ctrl and Alt
- * (or a gamepad shoulder) as modifiers.
+ * (or a gamepad shoulder) as modifiers. It names the gamepad's triggers only as buttons.
  */
-export function refuse(bind: Bind, other: Bind | null): string | null {
+export function refuse(bind: Bind, other: Bind | null, axis = false): string | null {
+	if (axis && bind.input.kind === 'pad' && /Trigger$/.test(bind.input.control)) {
+		return 'Star Citizen reads a gamepad trigger as a button, not an axis.';
+	}
 	const kind = deviceKind(bind.input);
 	for (const m of bind.modifiers ?? []) {
 		const ok =
@@ -335,9 +338,11 @@ function sameDevice(a: InputId, b: InputId): boolean {
 
 /**
  * The device id for a controller the layout doesn't name yet: `js:` with its USB ids. The
- * writer gives it the next free joystick instance and an `<options>` line.
+ * writer gives it the next free joystick instance and an `<options>` line. A gamepad is
+ * `gp1`, the one the game's defaults bind. UNVERIFIED: that the game reads a pad as `gp1`.
  */
-export function newDeviceId(vendor: string, product: string): string {
+export function newDeviceId(vendor: string, product: string, gamepad = false): string {
+	if (gamepad) return 'gp1';
 	return `js:${vendor}${product}`;
 }
 
