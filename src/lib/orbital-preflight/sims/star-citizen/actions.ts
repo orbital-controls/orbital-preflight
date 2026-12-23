@@ -169,14 +169,16 @@ function activationClass(mode: string): string {
 /**
  * An axis action takes an axis and nothing else. The file's `optionGroup` marks inputs
  * with an axis curve, buttons included (Strafe up has one, on Space), so an action counts
- * as an axis when it has one and no default that is a button.
+ * as an axis when it has one and no default that is a button. A keyboard default is always
+ * a key (Spacebrake's X is not the stick's X axis), and one direction of a look (Look left)
+ * is a press even with no default at all.
  */
 function isAxis(entry: DefaultAction): boolean {
-	const [, , kb, mouse, js, gp, , axis] = entry;
-	if (!axis) return false;
+	const [name, , kb, mouse, js, gp, , axis] = entry;
+	if (!axis || kb || /_(left|right|up|down)$/.test(name)) return false;
 	const button = (v: string) =>
 		v !== '' && !/^(maxis_|x$|y$|z$|rot[xyz]$|slider\d$|thumb[lr][xy]$|.*\+thumb[lr][xy]$)/.test(v);
-	return ![kb, mouse, js, gp].some(button);
+	return ![mouse, js, gp].some(button);
 }
 
 /** The game's label, tidied: no stray line breaks, sentence case left as the game has it. */

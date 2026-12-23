@@ -41,6 +41,12 @@ export function wholeAxis(input: InputId): InputId {
 	return input;
 }
 
+/** Whether an axis action can take `input`. A `raw` input came from the file, so it stays. */
+export function isAxisInput(input: InputId): boolean {
+	if (input.kind === 'pad') return /Stick[XY]$|Trigger$/.test(input.control);
+	return input.kind === 'axis' || input.kind === 'raw';
+}
+
 export function bindKey(bind: Bind): string {
 	return bind.modifiers?.length
 		? `${bind.modifiers.map(inputKey).sort().join('+')}+${inputKey(bind.input)}`

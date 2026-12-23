@@ -17,6 +17,7 @@
 	const file = $derived(app.store.original[action.id]?.[slot] ?? null);
 	const holder = $derived(app.holderOf(cap.target, cap.cand));
 	const other = $derived(holder ? app.actionById(holder.actionId) : null);
+	const noSwap = $derived(app.swapRefusal(cap.target, cap.cand));
 	const label = (b: typeof now, long = false) => bindLabel(b, app.roles, long);
 	const modeName = $derived(app.modeName(app.mode));
 	const changedFromFile = $derived(label(now) !== label(file));
@@ -83,9 +84,11 @@
 	{#if !cap.cand}
 		<div class="flex flex-col gap-[6px]">
 			<span class="text-[14px] text-ink-500"
-				>Press the new input on your gear{app.mode === 'foot'
-					? ': a key or mouse button.'
-					: ': a key, button or hat.'} Pressing again picks something else.</span
+				>Press the new input on your gear{action.axis
+					? ': move a stick, throttle or slider.'
+					: app.mode === 'foot'
+						? ': a key or mouse button.'
+						: ': a key, button or hat.'} Pressing again picks something else.</span
 			>
 			<ul
 				class="flex flex-wrap gap-3 font-mono text-[11px] tracking-[.06em] text-ink-900 uppercase"
@@ -130,12 +133,14 @@
 					class="h-[34px] border-0 bg-trail px-[10px] text-[12px] font-bold text-void {btn}"
 					>Move it here</button
 				>
-				<button
-					type="button"
-					onclick={() => app.settle('swap')}
-					class="h-[34px] border border-trail bg-transparent px-[10px] text-[12px] font-bold text-trail {btn}"
-					>Swap</button
-				>
+				{#if !noSwap}
+					<button
+						type="button"
+						onclick={() => app.settle('swap')}
+						class="h-[34px] border border-trail bg-transparent px-[10px] text-[12px] font-bold text-trail {btn}"
+						>Swap</button
+					>
+				{/if}
 				<button
 					type="button"
 					onclick={() => app.settle('keep-both')}
@@ -150,8 +155,10 @@
 				>
 			</div>
 			<span class="font-mono text-[11px] text-ink-500"
-				>Swap hands {other?.name} your old {now ? label(now) : 'empty slot'}. Keep both leaves a
-				clash.</span
+				>{noSwap
+					? `${other?.name} can't take your old ${label(now)}, so there's no swap.`
+					: `Swap hands ${other?.name} your old ${now ? label(now) : 'empty slot'}.`} Keep both leaves
+				a clash.</span
 			>
 		</div>
 	{/if}
