@@ -49,7 +49,7 @@
 		const detach = app.hub.attach(window);
 		const unsubscribe = app.hub.subscribe((event) => app.onInput(event));
 		// A bound throttle axis drives the throttle.
-		const unsubscribeAxes = app.hub.subscribeAxes(() => app.followThrottle());
+		const unsubscribeAxes = app.hub.subscribeAxes((key) => app.followThrottle(key));
 		const timer = setInterval(() => app.step(), TICK_MS);
 		return () => {
 			detach();

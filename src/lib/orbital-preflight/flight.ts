@@ -462,6 +462,26 @@ export function act(s: FlightState, effect: string, name: string, stowable = tru
 	return { ...s, ...p };
 }
 
+/** The switch each on/off effect flips, for a bind that's only on while held. */
+export const SWITCHES: Partial<Record<string, keyof FlightState>> = {
+	gear: 'gear',
+	fa: 'faOff',
+	hp: 'hp',
+	silent: 'silent',
+	scoop: 'scoop',
+	lights: 'lights',
+	nv: 'nv',
+	da: 'daOff',
+	turret: 'turret',
+	sLights: 'sLights',
+	sScoop: 'sScoop',
+	crouch: 'crouch',
+	aim: 'aim',
+	holster: 'holster',
+	flash: 'flash',
+	fNv: 'fNv'
+};
+
 /** Switching mode clears what belonged to the last one, as the board does. */
 export function enterMode(s: FlightState): FlightState {
 	return { ...s, tgt: false, msgT: 0, fireT: 0, fire2T: 0 };

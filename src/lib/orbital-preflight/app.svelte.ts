@@ -17,6 +17,7 @@ import {
 	enterMode,
 	initialFlight,
 	setThrottle,
+	SWITCHES,
 	tick,
 	TICK_MS,
 	type FlightState
@@ -58,7 +59,8 @@ import {
 import { InputHub, type BrowserPad, type InputEvent } from './inputs/hub.svelte.ts';
 import { deviceRoles } from './labels.ts';
 import { withLocalActions } from './local-actions.ts';
-import { analogAxes, type Analog } from './scene/analog.ts';
+import { byPress, DOUBLE_MS, LONG_MS, onScreen, type Hit } from './presses.ts';
+import { analogAxes, asLever, type Analog } from './scene/analog.ts';
 import { heldEffects, NO_HELD } from './scene/held.ts';
 import { Session, Sessions } from './sessions.svelte.ts';
 import { BindsFormatError, SIMS, SIMS_WITH_DEFAULTS, simById } from './sims/index.ts';
@@ -352,6 +354,8 @@ export class OrbitalPreflight {
 	 * choice, not the file's or the game's, so it stays.
 	 */
 	#freshFlight() {
+		this.#dropPending();
+		this.#holds = [];
 		this.last = null;
 		this.lastMods = [];
 		this.lastActs = [];
@@ -506,6 +510,9 @@ export class OrbitalPreflight {
 	// Rebinding on the fly page.
 
 	startCapture(target: SlotRef) {
+		// Listening swallows the releases, so let go of what's held now.
+		this.#dropPending();
+		for (const { key } of this.#holds) this.#letGo(key);
 		this.cap = { target, cand: null };
 		this.capNotice = null;
 		this.ed = { ...this.ed, pend: null };
@@ -623,12 +630,15 @@ export class OrbitalPreflight {
 
 	/**
 	 * Actions that `input` fires, with the effect each one runs: by default the current
-	 * mode's, as the game reads them now (`liveActions`).
+	 * mode's, as the game reads them now (`liveActions`), on the screens in `live` (null: all).
 	 */
 	matching(
 		input: InputId,
-		actions: readonly Action[] = this.liveActions
-	): { action: Action; effect: string | undefined }[] {
+		actions: readonly Action[] = this.liveActions,
+		live: readonly string[] | null = this.mapOpen
+			? null
+			: (simById(this.sim).liveContexts?.(this.flight.sc) ?? [])
+	): Hit[] {
 		const held: { action: Action; effect: string | undefined; modifier: boolean }[] = [];
 		for (const action of actions) {
 			const binding = this.store.bindings[action.id];
@@ -660,8 +670,9 @@ export class OrbitalPreflight {
 			}
 		}
 		// Shift+W and W: with Shift held, only the modified bind fires.
-		const modified = held.filter((h) => h.modifier);
-		return (modified.length ? modified : held).map(({ action, effect }) => ({ action, effect }));
+		const here = live ? onScreen(held, live) : held;
+		const modified = here.filter((h) => h.modifier);
+		return (modified.length ? modified : here).map(({ action, effect }) => ({ action, effect }));
 	}
 
 	/**
@@ -815,15 +826,79 @@ export class OrbitalPreflight {
 		this.systemMap = s;
 	}
 
+	/** A press that could still turn out short or long: its tap actions, and the long one's timer. */
+	#pending: { key: string; tap: () => void; timer: ReturnType<typeof setTimeout> } | null = null;
+	/** The last press of an input with a double tap on it. */
+	#lastPress: { key: string; at: number } | null = null;
+	/** Switches on only while an input is down, with how they were before it. */
+	#holds: { key: string; action: Action; effect: string; before: unknown }[] = [];
+
+	#dropPending() {
+		if (this.#pending) clearTimeout(this.#pending.timer);
+		this.#pending = null;
+		this.#lastPress = null;
+	}
+
+	/** An input came up: a waiting press was a tap, and what it held on goes back. */
+	#released(key: string) {
+		if (this.#pending?.key === key) {
+			const { tap, timer } = this.#pending;
+			clearTimeout(timer);
+			this.#pending = null;
+			if (!this.blocked && !this.editor) tap();
+		}
+		this.#letGo(key);
+	}
+
+	#letGo(key: string) {
+		for (const h of this.#holds.filter((h) => h.key === key)) {
+			if (this.flight[SWITCHES[h.effect]!] !== h.before)
+				this.flight = act(this.flight, h.effect, h.action.name);
+		}
+		this.#holds = this.#holds.filter((h) => h.key !== key);
+	}
+
 	onInput({ input, pressed }: InputEvent) {
-		if (!pressed || !this.loaded || this.blocked) return;
+		const key = inputKey(input);
+		if (!pressed) {
+			this.#released(key);
+			return;
+		}
+		if (!this.loaded || this.blocked) return;
 		if (this.editor) {
 			// Not listening: a press jumps to the action it fires.
-			const owner = this.matching(input, this.store.actionsIn(this.mode))[0]?.action;
+			const owner = this.matching(input, this.store.actionsIn(this.mode), null)[0]?.action;
 			if (owner) this.ed = { ...this.ed, sel: owner.id, cat: 'All', filter: 'all', q: '' };
 			return;
 		}
 		const hits = this.matching(input);
+		const mods = this.hub.heldModifiers(input);
+		const { any, tap, long, double } = byPress(hits);
+		// Only an input with more than one kind of press on it needs telling apart; a long
+		// press or double tap alone on its input fires at once, so a quick press tests it.
+		if ([any, tap, long, double].filter((h) => h.length).length < 2 || this.mapOpen) {
+			this.#fire(input, mods, hits);
+			return;
+		}
+		const now = Date.now();
+		const twice = this.#lastPress?.key === key && now - this.#lastPress.at <= DOUBLE_MS;
+		this.#dropPending();
+		if (double.length && !twice) this.#lastPress = { key, at: now };
+		const first = [...any, ...(twice ? double : []), ...(long.length ? [] : tap)];
+		if (first.length) this.#fire(input, mods, first);
+		if (!long.length) return;
+		this.#pending = {
+			key,
+			tap: () => tap.length && this.#fire(input, mods, tap),
+			timer: setTimeout(() => {
+				this.#pending = null;
+				if (!this.blocked && !this.editor && !this.cap) this.#fire(input, mods, long);
+			}, LONG_MS)
+		};
+	}
+
+	/** Runs what a press fires, and shows it in the last-input toast. */
+	#fire(input: InputId, mods: InputId[], hits: Hit[]) {
 		let flight = this.flight;
 		// Panels say they "would open" (their effect is `panel`). An action with no effect
 		// of its own only shows in the last-input toast: nothing would open for Thrust left.
@@ -832,25 +907,35 @@ export class OrbitalPreflight {
 		const onMap = this.mapOpen;
 		for (const { action, effect } of hits) {
 			if (onMap) flight = this.#onMap(action, effect, flight);
-			else if (effect)
+			else if (effect) {
+				const flag = action.hold && SWITCHES[effect];
+				if (flag) {
+					// Already held on by its other input.
+					if (this.#holds.some((h) => h.action.id === action.id)) continue;
+					this.#holds.push({ key: inputKey(input), action, effect, before: flight[flag] });
+				}
 				flight = this.#withRoute(effect, flight) ?? act(flight, effect, action.name, stowable);
+			}
 		}
 		this.flight = flight;
 		this.last = input;
-		this.lastMods = this.hub.heldModifiers(input);
+		this.lastMods = mods;
 		this.lastActs = hits.map((h) => h.action.id);
 	}
 
-	/** Follows a bound throttle axis. Called by the hub when an axis moves. */
-	followThrottle() {
-		if (this.mode !== 'ship') return;
+	/**
+	 * Follows a bound throttle axis. Called by the hub with the axis that moved: any other
+	 * axis leaves the throttle where the keys put it. Nothing while listening for a rebind,
+	 * with a drawer open or on a map, as for the other axes.
+	 */
+	followThrottle(moved: string) {
+		if (this.mode !== 'ship' || this.cap || this.blocked || this.mapOpen) return;
 		const action = this.store.actionsIn('ship').find((a) => a.effect === 'throttle');
 		const input = action && this.store.bindings[action.id]?.[0]?.input;
-		const key = input && axisValueKey(wholeAxis(input));
-		if (!key) return;
+		if (!input || axisValueKey(wholeAxis(input)) !== moved) return;
 		// The hub names a paired controller's axes by the file device it stands for.
-		const value = this.hub.axes.get(key);
-		if (value !== undefined) this.flight = setThrottle(this.flight, value);
+		const value = this.hub.axes.get(moved);
+		if (value !== undefined) this.flight = setThrottle(this.flight, asLever(input, value));
 	}
 
 	/**

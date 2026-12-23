@@ -39,6 +39,13 @@ export interface Action {
 	 */
 	shares?: string;
 	/**
+	 * The press that fires it, where the sim tells presses on one input apart (Star
+	 * Citizen's R taps to reload and holds to holster). Any press without it.
+	 */
+	press?: 'tap' | 'long' | 'double';
+	/** On only while its input is held, rather than switched by each press (Elite's `ToggleOn` 0). */
+	hold?: true;
+	/**
 	 * Which flight axis an analogue action drives, for the 3D scene: a bound stick or
 	 * throttle axis moves the ship directly rather than through the mock flight's steps.
 	 */

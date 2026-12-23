@@ -66,6 +66,11 @@ export interface SimAdapter {
 	fileName?(parsed: ParsedBinds, presetName: string): string;
 	words?: SimWords;
 	/**
+	 * Contexts the game reads along with plain flight, given whether it's in supercruise
+	 * (or the sim's own version). Every other context is a screen of its own.
+	 */
+	liveContexts?(supercruise: boolean): string[];
+	/**
 	 * The game's own default binds, as a file `parse` reads. A game with these and no
 	 * pilot's preset opens on them instead of asking for a file. Only for a sim whose
 	 * defaults we have from the game.
