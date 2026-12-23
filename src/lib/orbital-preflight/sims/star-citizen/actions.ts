@@ -159,11 +159,11 @@ const ANALOG: Record<string, AnalogRole> = {
  * double tap on the same key (X taps to release trim and holds to brake), so those don't
  * clash. UNVERIFIED: that a plain press and a tap on one key really do clash in game.
  */
-function activationClass(mode: string): string {
+function activationClass(mode: string): Action['press'] {
 	if (/^double_tap/.test(mode)) return 'double';
 	if (/^delayed_|_long$/.test(mode)) return 'long';
 	if (/^tap/.test(mode)) return 'tap';
-	return '';
+	return undefined;
 }
 
 /**
@@ -224,7 +224,8 @@ function build(): CatalogueEntry[] {
 				...(axis && { axis: true }),
 				...(EFFECTS[id] && { effect: EFFECTS[id] }),
 				...(ANALOG[id] && { analog: ANALOG[id] }),
-				...(context && { context })
+				...(context && { context }),
+				...(cls && { press: cls })
 			};
 			entries.push({ action, map, name, defaults: { kb, mo, js, gp }, activationMode });
 		}

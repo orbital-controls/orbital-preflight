@@ -1,5 +1,5 @@
 import { axisValueKey } from '../bindings.ts';
-import type { Action, AnalogRole, BindingMap } from '../types.ts';
+import type { Action, AnalogRole, BindingMap, InputId } from '../types.ts';
 
 /** Bound stick axes as the 3D scene reads them, with whether each one is bound. */
 export interface Analog {
@@ -63,6 +63,16 @@ function lever(value: number): number {
 }
 
 /**
+ * A bound throttle or drive axis's value as a lever's: -1 full ahead, 1 stopped. A lever
+ * is one already. A gamepad stick springs back to the middle, so its middle is stopped and
+ * only the forward half counts; a trigger reads 0 let go to 1 pulled.
+ */
+export function asLever(input: InputId, value: number): number {
+	if (input.kind !== 'pad') return value;
+	return /Trigger$/.test(input.control) ? 1 - 2 * value : 1 + 2 * Math.min(0, value);
+}
+
+/**
  * The analogue axes bound in `actions`, read from the hub's axis values
  * (`deviceId:axis` → -1..1). `axes` null means the vehicle is frozen: nothing reads.
  *
@@ -80,12 +90,13 @@ export function analogAxes(
 	for (const action of actions) {
 		const role = action.analog;
 		if (!role || role === 'throttle') continue;
-		const key = axisValueKey(bindings[action.id]?.[0]?.input);
-		if (!key) continue;
+		const input = bindings[action.id]?.[0]?.input;
+		const key = axisValueKey(input);
+		if (!input || !key) continue;
 		const value = axes.get(key);
 		if (value === undefined) continue;
 		out.has[role] = true;
-		out[role] = role === 'drive' ? lever(value) : shape(value);
+		out[role] = role === 'drive' ? lever(asLever(input, value)) : shape(value);
 	}
 	return out;
 }

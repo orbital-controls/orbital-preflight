@@ -454,6 +454,8 @@ export const starCitizen: SimAdapter = {
 	refuse,
 	newDeviceId,
 	fileName: starCitizenFileName,
+	// Guns fire in flight; quantum mode swaps them for the quantum drive on the same button.
+	liveContexts: (quantum) => [quantum ? 'quantum' : 'guns'],
 	// A layout that changes nothing reads as the game's defaults.
 	defaults: {
 		label: `Star Citizen ${GAME_VERSION} defaults`,

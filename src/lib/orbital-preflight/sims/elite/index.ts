@@ -93,7 +93,11 @@ export function parseEliteBinds(source: string): ParsedBinds {
 	for (const element of root.children) {
 		if (!isAction(element) || bindings[element.name]) continue;
 		const axisElement = child(element, 'Binding');
-		const action = describeAction(element.name, Boolean(axisElement));
+		const toggle = child(element, 'ToggleOn');
+		const action: Action = {
+			...describeAction(element.name, Boolean(axisElement)),
+			...(toggle && attribute(toggle, 'Value')?.value === '0' && { hold: true as const })
+		};
 		actions.push(action);
 		bindings[element.name] = axisElement
 			? [slotFromElement(axisElement), null]
